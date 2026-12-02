@@ -8,6 +8,8 @@
 #define NUM_PAG_DATA 20
 #define PAGE_SIZE 0x1000
 
+#define HEAP_FIRST_PAGE ((NUM_PAG_DATA + NUM_PAG_CODE) + 1)
+
 /* Memory distribution */
 /***********************/
 

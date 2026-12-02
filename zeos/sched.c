@@ -7,9 +7,11 @@
 #include <io.h>
 #include <hardware.h>
 #include <devices.h>
+#include <buffer_circular.h>
 
 struct list_head ready_queue;
 struct task_struct *reader = NULL; // qui te el torn del teclat
+unsigned int read_bytes = 0; //quants bytes vol llegir el proces que te el torn del teclat
 
 struct task_struct *init_task;
 struct task_struct *idle_task;
@@ -99,6 +101,7 @@ void init_task1(void)
     task1->dir_pages_baseAddr = DirAddress;
     task1->quantum = DEFAULT_QUANTUM;
     task1->state = ST_RUN;
+    for (int i = 0; i < MAX_REGIONS; ++i) task1->regions[i].num_pages = 0; // cap regio de heap
     ticks_restants = task1->quantum;
 
     set_cr3(DirAddress); // el dir d'init passa a ser l'espai d'adreces actiu
@@ -223,5 +226,9 @@ void unblock(struct task_struct *t)
 // desperta el reader amb torn, pel seu nom
 void wake_reader(void)
 {
-    if (reader != NULL && reader->state == ST_BLOCKED) unblock(reader);
+    // nomes el despertem si ja te prou tecles o si el buffer s'ha omplert
+    if (reader != NULL && reader->state == ST_BLOCKED && (keyboard_buffer.count >= read_bytes || keyboard_buffer.count == CBUF_SIZE)) 
+    {
+        unblock(reader);
+    }
 }

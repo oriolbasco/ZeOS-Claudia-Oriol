@@ -143,6 +143,22 @@ int sys_fork()
     }
   }
 
+  // Copiem les pagines presents del heap a la mateixa adreca virtual.
+  for (unsigned int p = HEAP_FIRST_PAGE; p < TOTAL_PAGES; ++p)
+  {
+    if (!UPTPareAddress[p].bits.present) continue;
+
+    int frame = alloc_frame();
+    if (frame == -1) return -EAGAIN;
+
+    set_ss_pag(UPTFillAddress, p, frame, 1);
+
+    set_ss_pag(UPTPareAddress, tmp, frame, 0);
+    copy_data((void *)(L_USER_START + p * PAGE_SIZE), (void *)(L_USER_START + tmp * PAGE_SIZE), PAGE_SIZE);
+    del_ss_pag(UPTPareAddress, tmp);
+    set_cr3(get_DIR(parent_pcb));
+  }
+
   // Valor que rebra el fill com a resultat del fork. EAX=0; 
   child_union->stack[KERNEL_STACK_SIZE - 10] = 0;
   // EBP inicial fals(consumit pel pop %ebp)
@@ -175,6 +191,16 @@ void sys_exit()
     }
   }
 
+  // Alliberem totes les pagines del heap que encara estan mapejades.
+  for (unsigned int p = HEAP_FIRST_PAGE; p < TOTAL_PAGES; ++p)
+  {
+    if (!UPTAddress[p].bits.present) continue;
+
+    unsigned int frame = get_frame(UPTAddress, p);
+    del_ss_pag(UPTAddress, p);
+    free_frame(frame);
+  }
+
   //free_frame nomes els marca lliures, podem seguir fent servir la pila i el dir fins al task_switch
   free_frame((unsigned int)UPTAddress >> 12);
   free_frame((unsigned int)dir >> 12);
@@ -191,7 +217,6 @@ int sys_read(void *st)
   unsigned int args[2];
 
   if (!access_ok(VERIFY_READ, st, sizeof(args))) return -EFAULT;
-
   if (copy_from_user(st, args, sizeof(args)) < 0) return -EFAULT;
 
   char *b = (char *)args[0];
@@ -201,33 +226,152 @@ int sys_read(void *st)
   if (maxchars == 0) return 0;
   if (!access_ok(VERIFY_WRITE, b, maxchars)) return -EFAULT;
 
+  struct task_struct *task = current();
+  read_bytes = (unsigned int)maxchars; //guardem el num de bytes que necessita llegir el proces actual
+
+  if (reader == NULL) reader = task;
+
+  // esperem el torn
+  if (reader != task) block_current(&blocked);
+
   int copied = 0;
   char c;
 
-  // mentre un altre el tingui, ens bloquegem a la cua
-  while (reader != NULL && reader != current()) block_current(&blocked);
-  reader = current();
-
-  //si el buffer es buit, ens bloquegem fins que la interrupcio ens desperti
-  while (copied < maxchars)
-  {
-    if (!cbuf_pop(&keyboard_buffer, &c)) block_current(&blocked);
-    else
+  // si maxchars > CBUF_SIZE no caben tots buidem el buffer per tandes
+  while (copied < maxchars) {
+    if (keyboard_buffer.count < read_bytes && keyboard_buffer.count < CBUF_SIZE) block_current(&blocked);
+    while (copied < maxchars && cbuf_pop(&keyboard_buffer, &c)) // Copiem els bytes del buffer circular a l'espai d'usuari
     {
-      if (copy_to_user(&c, b + copied, 1) < 0) break;
+      copy_to_user(&c, b + copied, 1);
       ++copied;
+      --read_bytes; // ara read_bytes son els bytes que encara falten
     }
   }
 
+  read_bytes = 0; //reiniciem el num de bytes que necessita llegir el proces actual
+
+  //no hi ha cap proces bloquejat
   if (list_empty(&blocked)) reader = NULL;
+
+  //el seguent proces bloquejat es el seguent reader
   else 
   {
     reader = list_head_to_task_struct(list_first(&blocked));
-    unblock(reader);
+    wake_reader();
   }
 
-  if (copied > 0) return copied;
-  else return -EFAULT; // ha fallat el copy_to_user del bucle
+  return copied;
+}
+
+/*
+  reserva una regio. Calcula quantitat de pagines necesita usuari.
+  Busca pagines virtuals i lliures i consecutives en l'espai d'usuari
+  Asigna i mapeja frames fisics
+  Retorna direccio inicial
+*/
+char *sys_malloc(void *st) 
+{
+  int bytes_user;
+
+  if (!access_ok(VERIFY_READ, st, sizeof(bytes_user))) return NULL;
+  if (copy_from_user(st, &bytes_user, sizeof(bytes_user)) < 0) return NULL;
+  if (bytes_user <= 0) return NULL;
+  
+  unsigned int pages = 1 + (((unsigned int)bytes_user + 4) - 1) / PAGE_SIZE;
+  if (pages > TOTAL_PAGES - HEAP_FIRST_PAGE) return NULL;
+  
+  page_table_entry *dir = get_DIR(current()); //obtenim el directori del proces actual
+  page_table_entry *pt = (page_table_entry *)((unsigned long)dir[1].bits.pbase_addr << 12); //obtenim la taula de pagines d'usuari del proces actual
+
+  unsigned int first = 0;
+  unsigned int consecutive = 0;
+
+  //busquem pagines virtuals lliures i consecutives en l'espai d'usuari
+  for (unsigned int page = HEAP_FIRST_PAGE; page < TOTAL_PAGES; ++page) 
+  {
+    if (pt[page].bits.present) consecutive = 0; //si esta ocupada, reiniciem el comptador de consecutives
+    else if (++consecutive == pages) 
+    {
+      //page conte la ultima pagina lliure consecutiva
+      first = page + 1 - pages; //direccio de la primera pagina virtual lliure consecutiva
+      break;
+    }
+  }
+
+  if (first == 0) return NULL; //no hi ha espai suficient
+
+  
+  for (unsigned int page = first; page < first + pages; ++page) 
+  {
+    int frame = alloc_frame();
+
+    //si no hi ha frames fisics lliures, alliberem els que ja haviem asignat i retornem NULL
+    if (frame == -1) 
+    { 
+      while (page > first) 
+      {
+        --page;
+        unsigned int allocated_frame = get_frame(pt, page);
+        del_ss_pag(pt, page);
+        free_frame(allocated_frame);
+      }
+
+      set_cr3(dir);
+      return NULL; 
+    }
+    //assignem i mapejem el frame fisic a la pagina virtual
+    set_ss_pag(pt, page, frame, 1);
+  }
+
+  set_cr3(dir);
+  char *region = (char *)(L_USER_START + (unsigned long)first * PAGE_SIZE); //direccio inicial de la regio d'usuari
+
+  //inicialitzem la regio a 0
+  for (unsigned int i = 0; i < pages * PAGE_SIZE; ++i) region[i] = 0;
+  
+  *(int *)region = bytes_user; //capcalera: size de la regio als 4 primers bytes
+    
+  return region + 4;
+}
+
+/*free(char*regio)
+  Busca regio en el registre del proces, punter ha de coincidir amb direccio inicial que retornat el malloc
+  Amb el num de pagines guardat kernell elimina mapeijos, frames fisics i registre 
+*/
+int sys_free(void *st) {
+  char *region;
+
+  if (!access_ok(VERIFY_READ, st, sizeof(region))) return -EFAULT;
+  if (copy_from_user(st, &region, sizeof(region)) < 0) return -EFAULT;
+
+  unsigned long addr = (unsigned long)region;
+
+  if (((addr - 4)&0xfff) != 0) return -EINVAL;
+  if (addr < L_USER_START + HEAP_FIRST_PAGE * PAGE_SIZE + 4) return -EINVAL;
+
+  int start = (addr - L_USER_START)/PAGE_SIZE;
+  if (start >= TOTAL_PAGES) return -EINVAL; //fora de la taula de pagines d'usuari
+
+  page_table_entry *dir = get_DIR(current()); //obtenim el directori del proces actual
+  page_table_entry *pt = (page_table_entry *)((unsigned long)dir[1].bits.pbase_addr << 12); //obtenim la taula de pagines d'usuari del proces actual
+
+  if (pt[start].bits.present == 0) return -EINVAL;
+  int size = *((int *)(addr - 4));
+
+  if (size <= 0) return -EINVAL;
+  unsigned int pages = 1 + (((unsigned int)size + 4) - 1) / PAGE_SIZE;
+  if (start + pages > TOTAL_PAGES) return -EINVAL;
+
+  for (int page = start; page < start + pages; ++page) if (pt[page].bits.present == 0) return -EINVAL;
+  for (int page = start; page < start + pages; ++page)
+  {
+    free_frame(get_frame(pt, page));
+    del_ss_pag(pt,page);
+  }
+
+  set_cr3(dir);
+
+  return 0;
 }
 
 int sys_ni_syscall()
