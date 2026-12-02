@@ -374,6 +374,10 @@ espera(100);
 if (f > 0 && h[0] == 'P') print("OK: el fill no modifica el heap del pare\n");
 else print("ERROR: el heap del pare ha canviat o el fork ha fallat\n");
 
+write(1, "\033[31mVERMELL\033[0m normal", strlen("\033[31mVERMELL\033[0m normal"));
+write(1, "\033[33;44mGROC SOBRE BLAU", strlen("\033[33;44mGROC SOBRE BLAU"));
+write(1, "\033[10;30HAQUI", strlen("\033[10;30HAQUI"));
+write(1, "\033[H", strlen("\033[H"));
 //====================================================unic proces executantse(no volem idle)========================================
   while(1) {
     /*int pid = getpid();
