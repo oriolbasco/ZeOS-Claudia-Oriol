@@ -40,7 +40,6 @@ void espera(int vegades)
 int __attribute__ ((__section__(".text.main")))
 main(void)
 {
-/*
     /* Next line, tries to move value 0 to CR3 register. This register is a privileged one, and so it will raise an exception */
      /* __asm__ __volatile__ ("mov %0, %%cr3"::"r" (0) ); */
 
@@ -311,33 +310,24 @@ else print("ERROR: s accepta una reserva masa gran\n");
 
 //===========================================proba malloc i free========================================
 
-
 char *bloc = malloc(4097);
 
-if (bloc == 0) {
-  print("ERROR: ha fallat malloc(4097)\n");
-} else {
+if (bloc == 0) print("ERROR: ha fallat malloc(4097)\n");
+else {
   bloc[0] = 'A';
   bloc[4096] = 'B';
 
-  if (free(bloc) != 0) {
-    print("ERROR: free ha fallat\n");
-  } 
-  
-  else {
+  if (free(bloc) != 0) print("ERROR: free ha fallat\n");  
+  else 
+  {
     char *nou = malloc(4097);
 
-    if (nou == 0) {
-      print("ERROR: la segona reserva ha fallat\n");
-    } 
-    else {
+    if (nou == 0) print("ERROR: la segona reserva ha fallat\n");
+    else 
+    {
       //comprovem que la nova reserva comenci a zero. 
-      if (nou[0] == 0 && nou[4096] == 0) {
-        print("OK: la nova reserva comenca a zero\n");
-      } 
-      else {
-        print("ERROR: la nova reserva conte dades antigues\n");
-      }
+      if (nou[0] == 0 && nou[4096] == 0) print("OK: la nova reserva comenca a zero\n"); 
+      else print("ERROR: la nova reserva conte dades antigues\n");
 
       if (free(nou) != 0) print("ERROR: free(nou) ha fallat\n");
     }
@@ -348,21 +338,41 @@ if (bloc == 0) {
 /*
 char *p = malloc(16);
 
-if (p == 0) {
-  print("ERROR: malloc(16) ha fallat\n");
-} 
-
-else {
+if (p == 0) print("ERROR: malloc(16) ha fallat\n"); 
+else
+{
   int resultat_interior = free(p + 1);
   int resultat_inici = free(p);
 
-  if (resultat_interior < 0 && resultat_inici == 0) {
-    print("OK: free rebutja el punter interior i accepta l'inici\n");
-  } else {
-    print("ERROR: resultat inesperat de free\n");
-  }
+  if (resultat_interior < 0 && resultat_inici == 0) print("OK: free rebutja el punter interior i accepta l'inici\n");
+  else print("ERROR: resultat inesperat de free\n");
 }
-  */
+*/
+
+//=============================================proba free deixa l'adreca reutilitzable========================================
+char *a = malloc(100);
+free(a);
+char *b = malloc(100);
+
+if (a != 0 && a == b) print("OK: malloc reutilitza la regio alliberada\n");
+else print("ERROR: malloc no reutilitza la regio alliberada\n");
+free(b);
+
+//=============================================proba fork copia el heap========================================
+char *h = malloc(10);
+h[0] = 'P';
+
+int f = fork();
+if (f == 0)
+{
+  if (h[0] == 'P') print("OK: el fill veu el heap del pare\n");
+  else print("ERROR: el fill no veu el heap del pare\n");
+  h[0] = 'F';
+  exit();
+}
+espera(100);
+if (f > 0 && h[0] == 'P') print("OK: el fill no modifica el heap del pare\n");
+else print("ERROR: el heap del pare ha canviat o el fork ha fallat\n");
 
 //====================================================unic proces executantse(no volem idle)========================================
   while(1) {

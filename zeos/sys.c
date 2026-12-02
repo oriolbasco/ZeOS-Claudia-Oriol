@@ -350,6 +350,7 @@ int sys_free(void *st) {
   if (addr < L_USER_START + HEAP_FIRST_PAGE * PAGE_SIZE + 4) return -EINVAL;
 
   int start = (addr - L_USER_START)/PAGE_SIZE;
+  if (start >= TOTAL_PAGES) return -EINVAL; //fora de la taula de pagines d'usuari
 
   page_table_entry *dir = get_DIR(current()); //obtenim el directori del proces actual
   page_table_entry *pt = (page_table_entry *)((unsigned long)dir[1].bits.pbase_addr << 12); //obtenim la taula de pagines d'usuari del proces actual
