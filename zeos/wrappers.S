@@ -171,7 +171,7 @@ ENTRY(create_thread)
 
 	// Convertir l error del kernel a -1 y errno. 
 	cmpl $0, %eax
-	jge read_ok
+	jge threads_ok
 
 	negl %eax
 	movl %eax, errno
