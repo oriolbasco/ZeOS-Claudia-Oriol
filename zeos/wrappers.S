@@ -119,7 +119,7 @@ ENTRY(malloc)
 
 	// Convertir l error del kernel a -1 y errno. 
 	cmpl $0, %eax
-	jge read_ok
+	jge malloc_ok
 
 	negl %eax
 	movl %eax, errno
@@ -145,7 +145,7 @@ ENTRY(free)
 
 	// Convertir l error del kernel a -1 y errno. 
 	cmpl $0, %eax
-	jge read_ok
+	jge free_ok
 
 	negl %eax
 	movl %eax, errno
