@@ -309,7 +309,7 @@ else print("ERROR: s accepta una reserva masa gran\n");
 */
 
 //===========================================proba malloc i free========================================
-
+/*
 char *bloc = malloc(4097);
 
 if (bloc == 0) print("ERROR: ha fallat malloc(4097)\n");
@@ -333,6 +333,7 @@ else {
     }
   }
 }
+  */
 
 //=============================================proba free amb punter interior========================================
 /*
@@ -350,6 +351,7 @@ else
 */
 
 //=============================================proba free deixa l'adreca reutilitzable========================================
+/*
 char *a = malloc(100);
 free(a);
 char *b = malloc(100);
@@ -358,7 +360,10 @@ if (a != 0 && a == b) print("OK: malloc reutilitza la regio alliberada\n");
 else print("ERROR: malloc no reutilitza la regio alliberada\n");
 free(b);
 
+*/
+
 //=============================================proba fork copia el heap========================================
+
 char *h = malloc(10);
 h[0] = 'P';
 
@@ -378,6 +383,7 @@ write(1, "\033[31mVERMELL\033[0m normal", strlen("\033[31mVERMELL\033[0m normal"
 write(1, "\033[33;44mGROC SOBRE BLAU", strlen("\033[33;44mGROC SOBRE BLAU"));
 write(1, "\033[10;30HAQUI", strlen("\033[10;30HAQUI"));
 write(1, "\033[H", strlen("\033[H"));
+
 //====================================================unic proces executantse(no volem idle)========================================
   while(1) {
     /*int pid = getpid();

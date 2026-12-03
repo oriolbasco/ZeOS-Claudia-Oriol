@@ -346,7 +346,7 @@ int sys_free(void *st) {
 
   unsigned long addr = (unsigned long)region;
 
-  if (((addr - 4)&0xfff) != 0) return -EINVAL;
+  if (((addr - 4)&0xfff) != 0) return -EINVAL; //punter al principi de pagina, 4 primers bytes reservats per a la capcalera
   if (addr < L_USER_START + HEAP_FIRST_PAGE * PAGE_SIZE + 4) return -EINVAL;
 
   int start = (addr - L_USER_START)/PAGE_SIZE;
