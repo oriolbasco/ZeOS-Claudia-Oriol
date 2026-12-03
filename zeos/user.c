@@ -384,6 +384,8 @@ write(1, "\033[33;44mGROC SOBRE BLAU", strlen("\033[33;44mGROC SOBRE BLAU"));
 write(1, "\033[10;30HAQUI", strlen("\033[10;30HAQUI"));
 write(1, "\033[H", strlen("\033[H"));
 
+write(1, "\033[0m\033[12;1HABC\bX", strlen("\033[0m\033[12;1HABC\bX")); //prova borrado
+
 //====================================================unic proces executantse(no volem idle)========================================
   while(1) {
     /*int pid = getpid();
