@@ -227,12 +227,12 @@ int sys_read(void *st)
   if (!access_ok(VERIFY_WRITE, b, maxchars)) return -EFAULT;
 
   struct task_struct *task = current();
+  read_bytes = (unsigned int)maxchars; //guardem el num de bytes que necessita llegir el proces actual
+
   if (reader == NULL) reader = task;
 
   // esperem el torn
   if (reader != task) block_current(&blocked);
-
-  read_bytes = (unsigned int)maxchars; //guardem el num de bytes que necessita llegir el proces actual, un cop tenim el torn
 
   int copied = 0;
   char c;
