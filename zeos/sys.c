@@ -398,67 +398,10 @@ int sys_create_thread(void* st)
   struct task_struct *thread_pcb = &thread_union->task;
 
 
-  int UserPTThread = alloc_frame(); //frame per a la taula de pagines d'usuari del fill
-  if (UserPTThread == -1) return -EAGAIN; //no hi ha
-  set_ss_pag(SPTAddress, UserPTThread, UserPTThread, 0); //nova entrada a la TP del sistema
-
-  page_table_entry *DirThreadAddress = (page_table_entry *)((unsigned int)DirThread << 12);
-  page_table_entry *UPTThreadAddress = (page_table_entry *)((unsigned int)UserPTThread << 12);
-  clear_page_table(DirThreadAddress);
-  clear_page_table(UPTThreadAddress);
-
-  //entrada 0: TP del sistema
-  DirThreadAddress[0] = get_DIR(parent_pcb)[0];
-
-  // Entrada 1: taula d'usuari nova del fill
-  set_ss_pag(DirThreadAddress, 1, UserPTThread, 1);
-
-   thread_pcb->dir_pages_baseAddr = parent_pcb->dir_pages_baseAddr; //el thread comparteix directori de pagines amb el pare
+  thread_pcb->dir_pages_baseAddr = parent_pcb->dir_pages_baseAddr; //el thread comparteix directori de pagines amb el pare
 
   page_table_entry *UPTPareAddress = (page_table_entry *)((unsigned int)get_DIR(parent_pcb)[1].bits.pbase_addr << 12);
 
-  // Copiem les entrades de codi del pare al fill, compartir codi
-  copy_data(&UPTPareAddress[NUM_PAG_DATA], &UPTThreadAddress[NUM_PAG_DATA], NUM_PAG_CODE * sizeof(page_table_entry));
-
-  //copiem pila+dades d'usuari en nous frames de memoria
-  const unsigned int tmp = NUM_PAG_DATA + NUM_PAG_CODE; //entrada lliure 8+20
-  for (int i = 0; i < NUM_PAG_DATA; i++) 
-  {
-    if (UPTPareAddress[i].bits.present == 1) 
-    {
-      int frame = alloc_frame(); //reservem un frame del fill
-      if (frame == -1) return -EAGAIN; //no hi ha
-      set_ss_pag(UPTThreadAddress, i, frame, 1); //nova entrada a la TP d'usuari del fill
-
-      //La dirección temporal del padre apunta al frame del hijo
-      set_ss_pag(UPTPareAddress, tmp, frame, 0);
-
-      //copiem una pagina de dades del pare al fill
-      copy_data((void *)(L_USER_START + i * PAGE_SIZE), (void *)(L_USER_START + tmp * PAGE_SIZE), PAGE_SIZE);
-
-      del_ss_pag(UPTPareAddress, tmp); //eliminem entrada temporal del pare
-      set_cr3(get_DIR(parent_pcb)); //buidem TLB
-      //reultilitzem la mateixa entrada temporal per a les 20 pagines.
-    }
-  }
-
-  //les regions de malloc s'hereden: el vector ja s'ha copiat amb el PCB, copiem les pagines
-  for (int r = 0; r < MAX_REGIONS; r++)
-  {
-    for (unsigned int p = parent_pcb->regions[r].start_page;
-         parent_pcb->regions[r].num_pages != 0 &&
-         p < parent_pcb->regions[r].start_page + parent_pcb->regions[r].num_pages; p++)
-    {
-      int frame = alloc_frame();
-      if (frame == -1) return -EAGAIN;
-      set_ss_pag(UPTThreadAddress, p, frame, 1);
-
-      set_ss_pag(UPTPareAddress, tmp, frame, 0);
-      copy_data((void *)(L_USER_START + p * PAGE_SIZE), (void *)(L_USER_START + tmp * PAGE_SIZE), PAGE_SIZE);
-      del_ss_pag(UPTPareAddress, tmp);
-      set_cr3(get_DIR(parent_pcb));
-    }
-  }
 
   // Valor que rebra el fill com a resultat del fork. EAX=0; 
   thread_union->stack[KERNEL_STACK_SIZE - 10] = 0;
@@ -470,10 +413,10 @@ int sys_create_thread(void* st)
   thread_pcb->TID = assign_PID(); //assignem un nou TID al thread
   thread_pcb->state = ST_READY;
 
-  INIT_LIST_HEAD(&(child_pcb->list)); //inicialitzem la llista del fill
+  INIT_LIST_HEAD(&(thread_pcb->list)); //inicialitzem la llista del fill
 
-  update_process_state_rr(child_pcb, &ready_queue);
-  return child_pcb->PID; //retornem el PID del fill
+  update_process_state_rr(thread_pcb, &ready_queue);
+  return thread_pcb->PID; //retornem el PID del fill
 }
 
 int sys_ni_syscall()
