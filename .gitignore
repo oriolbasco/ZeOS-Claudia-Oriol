@@ -42,3 +42,6 @@ bochsout.txt
 
 # Enunciat del projecte (no es puja)
 ZeosSOA.pdf
+
+# Paquets d'entrega
+*.tar.gz
