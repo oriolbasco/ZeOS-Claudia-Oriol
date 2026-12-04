@@ -227,18 +227,19 @@ int sys_read(void *st)
   if (!access_ok(VERIFY_WRITE, b, maxchars)) return -EFAULT;
 
   struct task_struct *task = current();
-  read_bytes = (unsigned int)maxchars; //guardem el num de bytes que necessita llegir el proces actual
 
   if (reader == NULL) reader = task;
 
   // esperem el torn
   if (reader != task) block_current(&blocked);
+  read_bytes = (unsigned int)maxchars; //guardem el num de bytes que necessita llegir el proces actual
 
   int copied = 0;
   char c;
 
   // si maxchars > CBUF_SIZE no caben tots buidem el buffer per tandes
-  while (copied < maxchars) {
+  while (copied < maxchars) 
+  {
     if (keyboard_buffer.count < read_bytes && keyboard_buffer.count < CBUF_SIZE) block_current(&blocked);
     while (copied < maxchars && cbuf_pop(&keyboard_buffer, &c)) // Copiem els bytes del buffer circular a l'espai d'usuari
     {
@@ -322,8 +323,7 @@ char *sys_malloc(void *st)
     //assignem i mapejem el frame fisic a la pagina virtual
     set_ss_pag(pt, page, frame, 1);
   }
-
-  set_cr3(dir);
+  
   char *region = (char *)(L_USER_START + (unsigned long)first * PAGE_SIZE); //direccio inicial de la regio d'usuari
 
   //inicialitzem la regio a 0
@@ -338,7 +338,8 @@ char *sys_malloc(void *st)
   Busca regio en el registre del proces, punter ha de coincidir amb direccio inicial que retornat el malloc
   Amb el num de pagines guardat kernell elimina mapeijos, frames fisics i registre 
 */
-int sys_free(void *st) {
+int sys_free(void *st) 
+{
   char *region;
 
   if (!access_ok(VERIFY_READ, st, sizeof(region))) return -EFAULT;
