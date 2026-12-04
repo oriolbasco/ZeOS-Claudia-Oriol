@@ -363,7 +363,7 @@ free(b);
 */
 
 //=============================================proba fork copia el heap========================================
-
+/*
 char *h = malloc(10);
 h[0] = 'P';
 
@@ -385,6 +385,28 @@ write(1, "\033[10;30HAQUI", strlen("\033[10;30HAQUI"));
 write(1, "\033[H", strlen("\033[H"));
 
 write(1, "\033[0m\033[12;1HABC\bX", strlen("\033[0m\033[12;1HABC\bX")); //prova borrado
+*/
+//=============================================proba read sobre el heap========================================
+char *hb = malloc(10);
+
+if (hb == 0) print("\nERROR: ha fallat malloc(10)\n");
+else
+{
+  print("\nREAD de 5 sobre el heap: escriu 5 tecles\n");
+  int nh = read(hb, 5);
+  if (nh < 0) perror();
+  else
+  {
+    print("read ha retornat ");
+    itoa(nh, buff);
+    print(buff);
+    print(" -> ");
+    print_chars(hb, nh);
+    if (nh == 5) print("\nOK: read sobre el heap\n");
+    else print("\nERROR: read sobre el heap no ha llegit 5 tecles\n");
+  }
+  free(hb);
+}
 
 //====================================================unic proces executantse(no volem idle)========================================
   while(1) {
