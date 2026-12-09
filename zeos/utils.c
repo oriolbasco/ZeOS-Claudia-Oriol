@@ -1,6 +1,5 @@
 #include <utils.h>
 #include <types.h>
-#include <sched.h>
 #include <mm_address.h>
 #include <sched.h>
 
@@ -87,32 +86,25 @@ int access_ok(int type, const void *addr, unsigned long size)
 {
     unsigned long offset = (unsigned long)addr - L_USER_START;
     const unsigned long user_size = TOTAL_PAGES * PAGE_SIZE;
+
     if (offset >= user_size || size > user_size - offset) return 0;
     if (size == 0) return 1;
 
     page_table_entry *pde = &get_DIR(current())[1];
-    if (!pde->bits.present || !pde->bits.user || (type == VERIFY_WRITE && !pde->bits.rw)) return 0;
+    if (!pde->bits.present || !pde->bits.user ||
+        (type == VERIFY_WRITE && !pde->bits.rw))
+        return 0;
 
-  if (check_presence(addr, size)) return 1; //regions de malloc: lectura i escriptura
-
-  switch(type)
-  {
-    case VERIFY_WRITE:
-      /* Should suppose no support for automodifyable code */
-      if ((addr_ini>=PAG_LOG_INIT_DATA)&&
-          (addr_fin<=PAG_LOG_INIT_DATA+NUM_PAG_DATA))
-	  return 1;
-    default:
-      if ((addr_ini>=PAG_LOG_INIT_DATA)&&
-          (addr_fin<=(PAG_LOG_INIT_DATA+NUM_PAG_CODE+NUM_PAG_DATA)))
-          return 1;
-  }
-  return 0;
-    page_table_entry *pt = (page_table_entry *)((unsigned long)pde->bits.pbase_addr << 12);
+    page_table_entry *pt =
+        (page_table_entry *)((unsigned long)pde->bits.pbase_addr << 12);
+    unsigned long first = offset / PAGE_SIZE;
     unsigned long last = (offset + size - 1) / PAGE_SIZE;
 
-    for (unsigned long page = offset / PAGE_SIZE; page <= last; ++page) {
-      if (!pt[page].bits.present || !pt[page].bits.user || (type == VERIFY_WRITE && !pt[page].bits.rw)) return 0;
+    for (unsigned long page = first; page <= last; ++page) {
+        if (!pt[page].bits.present || !pt[page].bits.user ||
+            (type == VERIFY_WRITE && !pt[page].bits.rw))
+            return 0;
     }
+
     return 1;
 }
