@@ -1,5 +1,6 @@
 #include <utils.h>
 #include <types.h>
+
 #include <mm_address.h>
 #include <sched.h>
 
@@ -82,29 +83,26 @@ int check_presence(const void * addr, unsigned long size)
  * Returns true (nonzero) if the memory block may be valid,
  *         false (zero) if it is definitely invalid
  */
-int access_ok(int type, const void *addr, unsigned long size)
+int access_ok(int type, const void * addr, unsigned long size)
 {
-    unsigned long offset = (unsigned long)addr - L_USER_START;
-    const unsigned long user_size = TOTAL_PAGES * PAGE_SIZE;
+  unsigned long addr_ini, addr_fin;
 
-    if (offset >= user_size || size > user_size - offset) return 0;
-    if (size == 0) return 1;
+  if (size == 0) return 1; //rang buit: no s'accedeix a res
+  if ((unsigned long)addr + size - 1 < (unsigned long)addr) return 0; //overflow: la suma dona la volta
 
-    page_table_entry *pde = &get_DIR(current())[1];
-    if (!pde->bits.present || !pde->bits.user ||
-        (type == VERIFY_WRITE && !pde->bits.rw))
-        return 0;
+  addr_ini=(((unsigned long)addr)>>12);
+  addr_fin=((((unsigned long)addr)+size-1)>>12); //pagina de l'ultim byte
 
-    page_table_entry *pt =
-        (page_table_entry *)((unsigned long)pde->bits.pbase_addr << 12);
-    unsigned long first = offset / PAGE_SIZE;
-    unsigned long last = (offset + size - 1) / PAGE_SIZE;
+  if (check_presence(addr, size)) return 1; //regions de malloc: lectura i escriptura
 
-    for (unsigned long page = first; page <= last; ++page) {
-        if (!pt[page].bits.present || !pt[page].bits.user ||
-            (type == VERIFY_WRITE && !pt[page].bits.rw))
-            return 0;
-    }
-
-    return 1;
+  switch(type)
+  {
+    case VERIFY_WRITE:
+      /* Should suppose no support for automodifyable code */
+      return (addr_ini>=PAG_LOG_INIT_DATA)&&
+             (addr_fin<PAG_LOG_INIT_DATA+NUM_PAG_DATA);
+    default:
+      return (addr_ini>=PAG_LOG_INIT_DATA)&&
+             (addr_fin<(PAG_LOG_INIT_DATA+NUM_PAG_CODE+NUM_PAG_DATA));
+  }
 }
