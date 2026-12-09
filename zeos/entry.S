@@ -86,9 +86,6 @@ clock_handler_end:
 	RESTORE_ALL
 	iret
 	
-ENTRY(ret_from_fork)
-	ret
-	
 ENTRY(my_page_fault_handler)
 	SAVE_ALL
 	
