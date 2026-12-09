@@ -64,6 +64,7 @@ void init_idle (void)
     idle_pcb->quantum = DEFAULT_QUANTUM;
     idle_pcb->state = ST_READY;
 
+    INIT_LIST_HEAD(&idle_pcb->threads); // inicialitzem la llista de threads del proces idle
     idle_task = idle_pcb;
 }
 
@@ -102,6 +103,8 @@ void init_task1(void)
     task1->quantum = DEFAULT_QUANTUM;
     task1->state = ST_RUN;
     ticks_restants = task1->quantum;
+
+    INIT_LIST_HEAD(&task1->threads); // inicialitzem la llista de threads del proces inicial
 
     set_cr3(DirAddress); // el dir d'init passa a ser l'espai d'adreces actiu
 

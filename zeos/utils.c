@@ -1,6 +1,6 @@
 #include <utils.h>
 #include <types.h>
-
+#include <sched.h>
 #include <mm_address.h>
 
 void copy_data(void *start, void *dest, int size)
@@ -62,25 +62,21 @@ int copy_to_user(void *start, void *dest, int size)
  * Returns true (nonzero) if the memory block may be valid,
  *         false (zero) if it is definitely invalid
  */
-int access_ok(int type, const void * addr, unsigned long size)
+int access_ok(int type, const void *addr, unsigned long size)
 {
-  unsigned long addr_ini, addr_fin;
+    unsigned long offset = (unsigned long)addr - L_USER_START;
+    const unsigned long user_size = TOTAL_PAGES * PAGE_SIZE;
+    if (offset >= user_size || size > user_size - offset) return 0;
+    if (size == 0) return 1;
 
-  addr_ini=(((unsigned long)addr)>>12);
-  addr_fin=((((unsigned long)addr)+size)>>12);
-  if (addr_fin < addr_ini) return 0; //This looks like an overflow ... deny access
+    page_table_entry *pde = &get_DIR(current())[1];
+    if (!pde->bits.present || !pde->bits.user || (type == VERIFY_WRITE && !pde->bits.rw)) return 0;
 
-  switch(type)
-  {
-    case VERIFY_WRITE:
-      /* Should suppose no support for automodifyable code */
-      if ((addr_ini>=PAG_LOG_INIT_DATA)&&
-          (addr_fin<=PAG_LOG_INIT_DATA+NUM_PAG_DATA))
-	  return 1;
-    default:
-      if ((addr_ini>=PAG_LOG_INIT_DATA)&&
-          (addr_fin<=(PAG_LOG_INIT_DATA+NUM_PAG_CODE+NUM_PAG_DATA)))
-          return 1;
-  }
-  return 0;
+    page_table_entry *pt = (page_table_entry *)((unsigned long)pde->bits.pbase_addr << 12);
+    unsigned long last = (offset + size - 1) / PAGE_SIZE;
+
+    for (unsigned long page = offset / PAGE_SIZE; page <= last; ++page) {
+      if (!pt[page].bits.present || !pt[page].bits.user || (type == VERIFY_WRITE && !pt[page].bits.rw)) return 0;
+    }
+    return 1;
 }

@@ -180,3 +180,14 @@ ENTRY(create_thread)
 threads_ok:
 	popl %ebp
 	ret
+
+
+ENTRY(exit_thread)
+	pushl %ebp
+	movl %esp, %ebp
+
+	movl $8, %eax // pos a la sys_call_table 
+	int	$0x93 // activem la trap
+
+	popl %ebp
+	ret

@@ -37,6 +37,13 @@ void espera(int vegades)
     for (int i = 0; i < 500000; ++i);
 }
 
+void tarea(void *arg) {
+  (void)arg;
+  char mensaje[] = "Hola desde el hilo\n";
+  write(1, mensaje, sizeof(mensaje) - 1);
+  //exit_thread();
+}
+
 int __attribute__ ((__section__(".text.main")))
 main(void)
 {
@@ -309,7 +316,7 @@ else print("ERROR: s accepta una reserva masa gran\n");
 */
 
 //===========================================proba malloc i free========================================
-
+/*
 char *bloc = malloc(4097);
 
 if (bloc == 0) print("ERROR: ha fallat malloc(4097)\n");
@@ -333,7 +340,7 @@ else {
     }
   }
 }
-
+*/
 //=============================================proba free amb punter interior========================================
 /*
 char *p = malloc(16);
@@ -350,6 +357,7 @@ else
 */
 
 //=============================================proba free deixa l'adreca reutilitzable========================================
+/*
 char *a = malloc(100);
 free(a);
 char *b = malloc(100);
@@ -378,6 +386,17 @@ write(1, "\033[31mVERMELL\033[0m normal", strlen("\033[31mVERMELL\033[0m normal"
 write(1, "\033[33;44mGROC SOBRE BLAU", strlen("\033[33;44mGROC SOBRE BLAU"));
 write(1, "\033[10;30HAQUI", strlen("\033[10;30HAQUI"));
 write(1, "\033[H", strlen("\033[H"));
+*/
+
+//============================================proba threads========================================
+static char pila[4096] __attribute__((aligned(16)));
+
+
+int tid = create_thread(tarea, pila + sizeof(pila));
+if (tid < 0) perror();
+
+
+
 //====================================================unic proces executantse(no volem idle)========================================
   while(1) {
     /*int pid = getpid();
