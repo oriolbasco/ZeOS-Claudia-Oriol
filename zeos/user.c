@@ -41,7 +41,7 @@ void tarea(void *arg) {
   (void)arg;
   char mensaje[] = "Hola desde el hilo\n";
   write(1, mensaje, sizeof(mensaje) - 1);
-  //exit_thread();
+  exit_thread();
 }
 
 int __attribute__ ((__section__(".text.main")))

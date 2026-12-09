@@ -180,6 +180,20 @@ void sys_exit()
   page_table_entry *dir = get_DIR(pcb);
   page_table_entry *UPTAddress = (page_table_entry *)((unsigned int)dir[1].bits.pbase_addr << 12); //TP d'usuari, entrada 1 del dir
 
+  struct list_head *pos, *n;
+  list_for_each_safe(pos, n, &pcb->threads)
+  {
+    struct task_struct *t = list_entry(pos, struct task_struct, threads);
+    list_del(&t->list);
+    free_frame((unsigned int)t >> 12);
+    if (t == reader)
+    {
+      read_bytes = 0;
+      reader = list_empty(&blocked) ? NULL : list_head_to_task_struct(list_first(&blocked));
+      wake_reader();
+    }
+  }
+
   //alliberem dades+pila d'usuari, el codi es compartit i no s'allibera
   for (int i = 0; i < NUM_PAG_DATA; i++)
   {
@@ -445,7 +459,13 @@ int sys_create_thread(void* st)
 
 void sys_exit_thread(void)
 {
-  
+  struct task_struct *pcb = current();
+
+  if (list_empty(&pcb->threads)) sys_exit(); // si ultim thread allibera el proces sencer, no torna
+  list_del(&pcb->threads);
+  free_frame((unsigned int)pcb >> 12);
+
+  sched_next_rr();
 }
 
 
