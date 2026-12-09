@@ -9,8 +9,8 @@ ENTRY (sys_call_table)
 	.long sys_write				//4
 	.long sys_malloc			//5
 	.long sys_free				//6
-	.long sys_ni_syscall		//7
-	.long sys_ni_syscall		//8
+	.long sys_create_thread		//7
+	.long sys_exit_thread		//8
 	.long sys_ni_syscall		//9
 	.long sys_gettime			//10
 	.long sys_ni_syscall		//11

@@ -27,6 +27,7 @@ struct task_struct {
   page_table_entry * dir_pages_baseAddr;
   unsigned int quantum; /* Temps que li queda a un proces a dins de la cpu */
   struct list_head list;	/* node del proces a la cua del seu estat (ready o bloquejats) */
+  struct list_head threads;	/* llista de threads del proces */
   unsigned int kernel_esp;
   enum state_t state;
 };

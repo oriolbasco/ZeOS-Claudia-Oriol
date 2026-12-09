@@ -154,3 +154,40 @@ ENTRY(free)
 free_ok:
 	popl %ebp
 	ret
+
+
+ENTRY(create_thread)
+	pushl %ebp
+	movl %esp, %ebp
+
+	pushl %ebx
+
+	lea 8(%ebp), %ebx
+
+	movl $7, %eax
+	int $0x93
+
+	popl %ebx
+
+	// Convertir l error del kernel a -1 y errno. 
+	cmpl $0, %eax
+	jge threads_ok
+
+	negl %eax
+	movl %eax, errno
+	movl $-1, %eax
+
+threads_ok:
+	popl %ebp
+	ret
+
+
+ENTRY(exit_thread)
+	pushl %ebp
+	movl %esp, %ebp
+
+	movl $8, %eax // pos a la sys_call_table 
+	int	$0x93 // activem la trap
+
+	popl %ebp
+	ret

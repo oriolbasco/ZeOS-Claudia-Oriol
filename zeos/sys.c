@@ -170,6 +170,7 @@ int sys_fork()
   child_pcb->state = ST_READY;
 
   INIT_LIST_HEAD(&(child_pcb->list)); //inicialitzem la llista del fill
+  INIT_LIST_HEAD(&(child_pcb->threads)); //inicialitzem la llista de threads del fill
 
   update_process_state_rr(child_pcb, &ready_queue);
   return child_pcb->PID; //retornem el PID del fill
@@ -374,6 +375,81 @@ int sys_free(void *st)
 
   return 0;
 }
+
+/*
+ * sys_create_thread - Crea un nou thread dins del sistema
+ * @st: punter a l'espai d'usuari on es troba la informació del thread
+ *
+ * Retorna el PID del nou thread o un codi d'error en cas de fallida.
+ */
+int sys_create_thread(void* st)
+{
+  unsigned long args[2];
+  if (!access_ok(VERIFY_READ, st, sizeof(args))) return -EFAULT;
+  if (copy_from_user(st, args, sizeof(args)) < 0) return -EFAULT;
+
+  unsigned long entry = args[0]; //direccio primera instruccio de "tarea"
+  const unsigned long code_start = PAG_LOG_INIT_CODE * PAGE_SIZE; //direccio inicial del codi d'usuari
+  if (entry < code_start || entry >= code_start + NUM_PAG_CODE * PAGE_SIZE || !access_ok(VERIFY_READ, (void *)entry, 1))
+    return -EFAULT;
+
+  unsigned long top = args[1] & ~15UL; //args[1] conte direccio al final de la pila d'usuari, l'alineem a 16 bytes
+  if (top < L_USER_START + 20 || args[1] > L_USER_START + TOTAL_PAGES * PAGE_SIZE)
+    return -EFAULT; //comproba que estem al limit d'usuari
+
+  unsigned long user_esp = top - 20; //valor inicial del esp
+  unsigned long user_frame[2] = {0, 0};  //preparem els dos valors que escribirem a pila d'usuari, direccio de retorn i el segon es el null que rep el thread com a parametre
+  
+  if (!access_ok(VERIFY_WRITE, (void *)user_esp, sizeof(user_frame)))
+    return -EFAULT;
+
+  struct task_struct *creator = current();
+  int frame = alloc_frame();
+  if (frame < 0) return -EAGAIN;
+
+  //escribim els 2 valors a la pila d'usuari del thread
+  if (copy_to_user(user_frame, (void *)user_esp, sizeof(user_frame)) < 0) {
+    free_frame(frame);
+    return -EFAULT;
+  }
+
+  set_ss_pag(get_PT(creator), frame, frame, 0);
+  union task_union *task_union_thread = (union task_union *)((unsigned long)frame << 12);
+  struct task_struct *thread = &task_union_thread->task;
+
+
+  union task_union *creator_union = (union task_union *)creator;
+
+  //copiem les ultimes 16 paraules de la pila del kernell del pare. Registres d'usuari
+  copy_data(&creator_union->stack[KERNEL_STACK_SIZE - 16], &task_union_thread->stack[KERNEL_STACK_SIZE - 16], 16 * sizeof(task_union_thread->stack[0]));
+
+  task_union_thread->stack[KERNEL_STACK_SIZE - 11] = 0;  // EBP de usuario
+  task_union_thread->stack[KERNEL_STACK_SIZE - 10] = 0;  // EAX de usuario
+  task_union_thread->stack[KERNEL_STACK_SIZE - 5] = entry;   // EIP: dónde empieza tarea
+  task_union_thread->stack[KERNEL_STACK_SIZE - 2] = user_esp; // ESP: pila de usuario
+
+  task_union_thread->stack[KERNEL_STACK_SIZE - 17] = (unsigned long)clock_handler_end;
+  task_union_thread->stack[KERNEL_STACK_SIZE - 18] = 0;   // EBP ficticio de switch_stack
+
+  thread->kernel_esp = (unsigned int)&task_union_thread->stack[KERNEL_STACK_SIZE - 18];
+
+  
+  thread->dir_pages_baseAddr = creator->dir_pages_baseAddr;
+  thread->PID = assign_PID();
+  thread->quantum = creator->quantum;
+  thread->state = ST_READY;
+
+  INIT_LIST_HEAD(&thread->list);
+  list_add_tail(&thread->threads, &creator->threads);
+  update_process_state_rr(thread, &ready_queue);
+  return thread->PID;
+}
+
+void sys_exit_thread(void)
+{
+  
+}
+
 
 int sys_ni_syscall()
 {

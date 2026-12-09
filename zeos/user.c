@@ -37,6 +37,13 @@ void espera(int vegades)
     for (int i = 0; i < 500000; ++i);
 }
 
+void tarea(void *arg) {
+  (void)arg;
+  char mensaje[] = "Hola desde el hilo\n";
+  write(1, mensaje, sizeof(mensaje) - 1);
+  //exit_thread();
+}
+
 int __attribute__ ((__section__(".text.main")))
 main(void)
 {
@@ -387,6 +394,7 @@ write(1, "\033[H", strlen("\033[H"));
 write(1, "\033[0m\033[12;1HABC\bX", strlen("\033[0m\033[12;1HABC\bX")); //prova borrado
 */
 //=============================================proba read sobre el heap========================================
+/*
 char *hb = malloc(10);
 
 if (hb == 0) print("\nERROR: ha fallat malloc(10)\n");
@@ -407,6 +415,16 @@ else
   }
   free(hb);
 }
+*/
+
+//============================================proba threads========================================
+static char pila[4096] __attribute__((aligned(16)));
+
+
+int tid = create_thread(tarea, pila + sizeof(pila));
+if (tid < 0) perror();
+
+
 
 //====================================================unic proces executantse(no volem idle)========================================
   while(1) {
