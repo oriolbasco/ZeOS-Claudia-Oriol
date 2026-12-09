@@ -37,10 +37,36 @@ void espera(int vegades)
     for (int i = 0; i < 500000; ++i);
 }
 
-void tarea(void *arg) {
-  (void)arg;
-  char mensaje[] = "Hola desde el hilo\n";
-  write(1, mensaje, sizeof(mensaje) - 1);
+volatile int compartida = 0; // variable global que veuen tots els threads del proces
+volatile int pid_thread = 0;
+char pila2[1024] __attribute__((aligned(16)));
+
+// escriu a memoria del proces i acaba amb exit_thread
+void thread_escriu(void *arg)
+{
+  pid_thread = getpid();
+  compartida++;
+  exit_thread();
+}
+
+// no acaba mai nomes el pot matar l'exit del seu proces
+void thread_infinit(void *arg)
+{
+  while (1)
+  {
+    print("X");
+    espera(10);
+  }
+}
+
+// es bloqueja a read mentre el thread principal segueix treballant
+void thread_read(void *arg)
+{
+  char tecles[3];
+  int n = read(tecles, 3);
+  print("\nthread: read ha retornat ");
+  print_chars(tecles, n);
+  compartida = 99;
   exit_thread();
 }
 
@@ -417,14 +443,67 @@ else
 }
 */
 
-//============================================proba threads========================================
-static char pila[4096] __attribute__((aligned(16)));
+static char pila[1024] __attribute__((aligned(16)));
 
+//============================================proba thread comparteix memoria amb el proces========================================
+compartida = 0;
+if (create_thread(thread_escriu, pila + sizeof(pila)) < 0) perror();
+while (compartida == 0); // el thread s'executa quan s'acaba el quantum del principal
 
-int tid = create_thread(tarea, pila + sizeof(pila));
-if (tid < 0) perror();
+if (pid_thread != getpid()) print("\nOK: el thread modifica la memoria del proces i te PID propi\n");
+else print("\nERROR: el thread te el mateix PID que el proces\n");
 
+//============================================proba create_thread amb parametres incorrectes========================================
+if (create_thread(0, pila + sizeof(pila)) < 0) print("OK: create_thread rebutja una funcio nul.la\n");
+else print("ERROR: create_thread accepta una funcio nul.la\n");
 
+if (create_thread((void (*)(void *))&compartida, pila + sizeof(pila)) < 0) print("OK: create_thread rebutja una funcio que no es codi\n");
+else print("ERROR: create_thread accepta una funcio a les dades\n");
+
+if (create_thread(thread_escriu, (void *)0x100) < 0) print("OK: create_thread rebutja una pila fora de l'espai d'usuari\n");
+else print("ERROR: create_thread accepta una pila invalida\n");
+
+//============================================proba exit_thread allibera el thread========================================
+// si exit_thread no alliberes el PCB, ens quedariem sense frames abans d'arribar a 1500
+compartida = 0;
+int creats = 0;
+while (creats < 1500 && create_thread(thread_escriu, pila + sizeof(pila)) >= 0)
+{
+  ++creats;
+  while (compartida != creats); // el thread nomes deixa la CPU quan fa exit_thread
+}
+
+if (creats == 1500) print("OK: 1500 create_thread + exit_thread sense quedar-se sense frames\n");
+else
+{
+  print("ERROR: create_thread ha fallat despres de ");
+  itoa(creats, buff);
+  print(buff);
+  print(" threads\n");
+}
+
+//============================================proba exit mata els threads del proces========================================
+int f = fork();
+if (f == 0)
+{
+  if (create_thread(thread_infinit, pila2 + sizeof(pila2)) < 0) perror();
+  espera(100);
+  exit(); // el thread infinit ha de morir amb el proces
+}
+espera(300);
+print("\nSi a partir d'aqui no surten mes X, exit ha matat el thread\n");
+espera(300);
+
+//============================================proba read en un thread mentre el proces treballa========================================
+compartida = 0;
+if (create_thread(thread_read, pila + sizeof(pila)) < 0) perror();
+print("el principal treballa mentre el thread espera 3 tecles: ");
+while (compartida != 99)
+{
+  print(".");
+  espera(30);
+}
+print("\nOK: read en un thread no bloqueja el proces\n");
 
 //====================================================unic proces executantse(no volem idle)========================================
   while(1) {
