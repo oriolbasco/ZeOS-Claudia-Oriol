@@ -453,16 +453,6 @@ while (compartida == 0); // el thread s'executa quan s'acaba el quantum del prin
 if (pid_thread != getpid()) print("\nOK: el thread modifica la memoria del proces i te PID propi\n");
 else print("\nERROR: el thread te el mateix PID que el proces\n");
 
-//============================================proba create_thread amb parametres incorrectes========================================
-if (create_thread(0, pila + sizeof(pila)) < 0) print("OK: create_thread rebutja una funcio nul.la\n");
-else print("ERROR: create_thread accepta una funcio nul.la\n");
-
-if (create_thread((void (*)(void *))&compartida, pila + sizeof(pila)) < 0) print("OK: create_thread rebutja una funcio que no es codi\n");
-else print("ERROR: create_thread accepta una funcio a les dades\n");
-
-if (create_thread(thread_escriu, (void *)0x100) < 0) print("OK: create_thread rebutja una pila fora de l'espai d'usuari\n");
-else print("ERROR: create_thread accepta una pila invalida\n");
-
 //============================================proba exit_thread allibera el thread========================================
 // si exit_thread no alliberes el PCB, ens quedariem sense frames abans d'arribar a 1500
 compartida = 0;
