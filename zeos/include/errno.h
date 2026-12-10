@@ -7,5 +7,7 @@
 #define ENOSYS 38
 #define EACCES 13
 #define EAGAIN 11
+#define EPERM   1
+#define EBUSY  16
 
 #endif

@@ -32,6 +32,18 @@ struct task_struct {
   enum state_t state;
 };
 
+#define NR_SEMS 32 //mida de la taula de semafors
+#define SEM_USER_BASE 100000 // els ids 0..99999 son del sistema
+
+struct sem_t {
+  int count;// unitats disponibles si es negatiu -count = threads bloquejats
+  struct list_head blocked; //cua de threads bloquejats al semafor
+  int owner;// PID del thread que l'ha creat
+  int used; // 1 si l'entrada de la taula esta ocupada
+};
+
+extern struct sem_t sems[NR_SEMS];
+
 union task_union {
   struct task_struct task;
   unsigned long stack[KERNEL_STACK_SIZE];    /* pila de sistema, per procés */
@@ -84,5 +96,13 @@ void block_current(struct list_head *queue);
 void unblock(struct task_struct *t);
 
 void wake_reader(void);
+
+void sem_init(struct sem_t *s, int count);
+
+void sem_wait(struct sem_t *s);
+
+void sem_post(struct sem_t *s);
+
+void sem_forget(struct task_struct *t);
 
 #endif  /* __SCHED_H__ */

@@ -70,6 +70,24 @@ void thread_read(void *arg)
   exit_thread();
 }
 
+//------------------------------------------ proves de semafors ------------------------------------------
+volatile int mutex, fi, comptador = 0;
+
+// suma 100 al comptador dins la regio critica i avisa el principal
+void thread_suma(void *arg)
+{
+  for (int i = 0; i < 100; ++i)
+  {
+    semWait(mutex);
+    int tmp = comptador;
+    for (volatile int k = 0; k < 2000; ++k); // allarga la regio critica perque el rellotge hi caigui a dins
+    comptador = tmp + 1;
+    semSignal(mutex);
+  }
+  semSignal(fi);
+  exit_thread();
+}
+
 int __attribute__ ((__section__(".text.main")))
 main(void)
 {
@@ -444,6 +462,16 @@ else
 */
 
 static char pila[1024] __attribute__((aligned(16)));
+
+//============================================proba semafors========================================
+mutex = semCreate(1);
+fi = semCreate(0);
+create_thread(thread_suma, pila + sizeof(pila));
+create_thread(thread_suma, pila2 + sizeof(pila2));
+semWait(fi); // el principal es bloqueja fins que acaben els dos
+semWait(fi);
+if (comptador == 200) print("\nOK: semafors\n");
+else print("\nERROR: semafors\n");
 
 //============================================proba thread comparteix memoria amb el proces========================================
 compartida = 0;
