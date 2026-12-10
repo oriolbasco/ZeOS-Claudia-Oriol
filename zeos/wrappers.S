@@ -191,3 +191,107 @@ ENTRY(exit_thread)
 
 	popl %ebp
 	ret
+
+ENTRY(semCreate)
+	pushl %ebp
+	movl %esp, %ebp
+
+	pushl %ebx
+
+	lea 8(%ebp), %ebx // adreça del parametre a la pila d'usuari
+
+	movl $11, %eax // pos a la sys_call_table
+	int $0x93
+
+	popl %ebx
+
+	// Convertir l error del kernel a -1 y errno. 
+	cmpl $0, %eax
+	jge semCreate_ok
+
+	negl %eax
+	movl %eax, errno
+	movl $-1, %eax
+
+semCreate_ok:
+	popl %ebp
+	ret
+
+
+ENTRY(semWait)
+	pushl %ebp
+	movl %esp, %ebp
+
+	pushl %ebx
+
+	lea 8(%ebp), %ebx // adreça del parametre a la pila d'usuari
+
+	movl $12, %eax // pos a la sys_call_table
+	int $0x93
+
+	popl %ebx
+
+	// Convertir l error del kernel a -1 y errno. 
+	cmpl $0, %eax
+	jge semWait_ok
+
+	negl %eax
+	movl %eax, errno
+	movl $-1, %eax
+
+semWait_ok:
+	popl %ebp
+	ret
+
+
+ENTRY(semSignal)
+	pushl %ebp
+	movl %esp, %ebp
+
+	pushl %ebx
+
+	lea 8(%ebp), %ebx // adreça del parametre a la pila d'usuari
+
+	movl $13, %eax // pos a la sys_call_table
+	int $0x93
+
+	popl %ebx
+
+	// Convertir l error del kernel a -1 y errno. 
+	cmpl $0, %eax
+	jge semSignal_ok
+
+	negl %eax
+	movl %eax, errno
+	movl $-1, %eax
+
+semSignal_ok:
+	popl %ebp
+	ret
+
+
+ENTRY(semDestroy)
+	pushl %ebp
+	movl %esp, %ebp
+
+	pushl %ebx
+
+	lea 8(%ebp), %ebx // adreça del parametre a la pila d'usuari
+
+	movl $14, %eax // pos a la sys_call_table
+	int $0x93
+
+	popl %ebx
+
+	// Convertir l error del kernel a -1 y errno. 
+	cmpl $0, %eax
+	jge semDestroy_ok
+
+	negl %eax
+	movl %eax, errno
+	movl $-1, %eax
+
+semDestroy_ok:
+	popl %ebp
+	ret
+

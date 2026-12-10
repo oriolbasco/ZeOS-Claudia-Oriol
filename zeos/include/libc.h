@@ -24,5 +24,9 @@ char *malloc(int num_bytes);
 int free(char *regio);
 int create_thread(void (*function)(void *), void *stack);
 void exit_thread(void);
+int semCreate(int initial_value);
+int semWait(int semid);
+int semSignal(int semid);
+int semDestroy(int semid);
 
 #endif  /* __LIBC_H__ */

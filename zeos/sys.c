@@ -180,10 +180,12 @@ void sys_exit()
   page_table_entry *dir = get_DIR(pcb);
   page_table_entry *UPTAddress = (page_table_entry *)((unsigned int)dir[1].bits.pbase_addr << 12); //TP d'usuari, entrada 1 del dir
 
+  // alliberem els threads del proces
   struct list_head *pos, *n;
   list_for_each_safe(pos, n, &pcb->threads)
   {
     struct task_struct *t = list_entry(pos, struct task_struct, threads);
+    if (t->state == ST_BLOCKED) sem_forget(t); // si era a la cua d'un semafor, li tornem la unitat que havia restat
     list_del(&t->list);
     free_frame((unsigned int)t >> 12);
     if (t == reader)
@@ -451,6 +453,76 @@ void sys_exit_thread(void)
   sched_next_rr();
 }
 
+static struct sem_t *get_sem(int semid)
+{
+  if (semid < SEM_USER_BASE || semid >= SEM_USER_BASE + NR_SEMS) return NULL; // fora del rang d'usuari
+  struct sem_t *s = &sems[semid - SEM_USER_BASE];
+  if (!s->used) return NULL; // no existeix
+  return s;
+}
+
+// inicialitzem els camps owner, used, la llista blocked, el count i retornem el primer id lliure de la nostra taula de semafors
+int sys_semCreate(void *st)
+{
+  int initial_value;
+  if (!access_ok(VERIFY_READ, st, sizeof(initial_value))) return -EFAULT;
+  if (copy_from_user(st, &initial_value, sizeof(initial_value)) < 0) return -EFAULT;
+
+  if (initial_value < 0) return -EINVAL;
+
+  for (int i = 0; i < NR_SEMS; ++i) // primera entrada lliure
+  {
+    if (!sems[i].used)
+    {
+      sem_init(&sems[i], initial_value);
+      sems[i].owner = current()->PID;
+      sems[i].used = 1;
+      return SEM_USER_BASE + i;
+    }
+  }
+  return -EAGAIN; // taula plena
+}
+
+int sys_semWait(void *st)
+{
+  int semid;
+  if (!access_ok(VERIFY_READ, st, sizeof(semid))) return -EFAULT;
+  if (copy_from_user(st, &semid, sizeof(semid)) < 0) return -EFAULT;
+
+  struct sem_t *s = get_sem(semid);
+  if (s == NULL) return -EINVAL;
+
+  sem_wait(s);
+  return 0;
+}
+
+int sys_semSignal(void *st)
+{
+  int semid;
+  if (!access_ok(VERIFY_READ, st, sizeof(semid))) return -EFAULT;
+  if (copy_from_user(st, &semid, sizeof(semid)) < 0) return -EFAULT;
+
+  struct sem_t *s = get_sem(semid);
+  if (s == NULL) return -EINVAL;
+
+  sem_post(s);
+  return 0;
+}
+
+int sys_semDestroy(void *st)
+{
+  int semid;
+  if (!access_ok(VERIFY_READ, st, sizeof(semid))) return -EFAULT;
+  if (copy_from_user(st, &semid, sizeof(semid)) < 0) return -EFAULT;
+
+  struct sem_t *s = get_sem(semid);
+  if (s == NULL) return -EINVAL;
+  if (s->owner != current()->PID) return -EPERM; // nomes el thread creador el pot destruir
+  if (!list_empty(&s->blocked)) return -EBUSY; // no el destruim amb threads bloquejats
+
+  s->used = 0;
+  return 0;
+}
 
 int sys_ni_syscall()
 {

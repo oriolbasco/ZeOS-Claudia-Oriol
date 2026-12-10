@@ -17,6 +17,8 @@ struct task_struct *init_task;
 struct task_struct *idle_task;
 int ticks_restants;
 
+struct sem_t sems[NR_SEMS]; // taula global de semafors, compartida per tots els processos
+
 char initial_stack[KERNEL_STACK_SIZE] __attribute__ ((aligned(4096))); // Space for the initial system stack
 static int next_pid = 2;
 
@@ -131,6 +133,12 @@ void init_sched()
 {
 	INIT_LIST_HEAD(&ready_queue);
     INIT_LIST_HEAD(&blocked); // el codi base la declara pero no la inicialitza
+
+    for (int i = 0; i < NR_SEMS; ++i) // totes les entrades de la taula de semafors lliures
+    {
+        sems[i].used = 0;
+        INIT_LIST_HEAD(&sems[i].blocked);
+    }
 }
 
 int assign_PID(void)
@@ -232,5 +240,46 @@ void wake_reader(void)
     if (reader != NULL && reader->state == ST_BLOCKED && (keyboard_buffer.count >= read_bytes || keyboard_buffer.count == CBUF_SIZE)) 
     {
         unblock(reader);
+    }
+}
+
+void sem_init(struct sem_t *s, int count)
+{
+    s->count = count;
+    INIT_LIST_HEAD(&s->blocked);
+}
+
+void sem_wait(struct sem_t *s)
+{
+    s->count--;
+    if (s->count < 0) block_current(&s->blocked);
+}
+
+void sem_post(struct sem_t *s)
+{
+    s->count++;
+    if (s->count <= 0) unblock(list_head_to_task_struct(list_first(&s->blocked)));
+}
+
+/*
+    quan un thread crida sys_exit moren tots els germans, si algun dels threads estava bloquejat s ha d arreglar 
+    l estat del count del semafor on estava bloquejat, sino el contador quedaria malament
+*/
+void sem_forget(struct task_struct *t)
+{
+    for (int i = 0; i < NR_SEMS; ++i)
+    {
+        if (sems[i].used)
+        {
+            struct list_head *pos;
+            list_for_each(pos, &sems[i].blocked)
+            {
+                if (pos == &t->list)
+                {
+                    sems[i].count++;
+                    return;
+                }
+            }
+        }
     }
 }
