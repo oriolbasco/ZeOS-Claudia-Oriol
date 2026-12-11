@@ -239,7 +239,7 @@ void sys_exit()
   free_frame((unsigned int)dir >> 12);
   free_frame((unsigned int)pcb >> 12);
 
-  del_ss_pag(dir, (unsigned int)UPTAddress >> 12);
+  del_ss_pag(get_PT(pcb), (unsigned int)UPTAddress >> 12); // desfem el mapeig frame->frame de la TP d'usuari que fa el fork a la TP de sistema
 
   sched_next_rr(); //no tornem mai aqui
 }
