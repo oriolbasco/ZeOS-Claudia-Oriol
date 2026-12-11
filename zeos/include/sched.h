@@ -27,11 +27,11 @@ struct task_struct {
   page_table_entry * dir_pages_baseAddr;
   unsigned int quantum; /* Temps que li queda a un proces a dins de la cpu */
   struct list_head list;	/* node del proces a la cua del seu estat (ready o bloquejats) */
-  struct list_head threads;	/* llista de threads del proces */
+  struct list_head threads;	/* al lider: cap de la llista de threads del proces; a la resta: node d'aquesta llista */
   unsigned int kernel_esp;
   enum state_t state;
 
-  struct task_struct *parent;
+  struct task_struct *parent; /* lider del proces, NULL si aquest es el lider */
 };
 
 #define NR_SEMS 32 //mida de la taula de semafors
@@ -41,7 +41,9 @@ struct sem_t {
   int count;// unitats disponibles si es negatiu -count = threads bloquejats
   struct list_head blocked; //cua de threads bloquejats al semafor
   int owner;// PID del thread que l'ha creat
+  page_table_entry *dir; // directori del proces que l'ha creat (comu a tots els seus threads)
   int used; // 1 si l'entrada de la taula esta ocupada
+  int id; // usuari: SEM_USER_BASE + index sistema: el que trii el kernel (< SEM_USER_BASE)
 };
 
 extern struct sem_t sems[NR_SEMS];
@@ -106,5 +108,14 @@ void sem_wait(struct sem_t *s);
 void sem_post(struct sem_t *s);
 
 void sem_forget(struct task_struct *t);
+
+// semafors de sistema: els fa servir el kernel directament, amb ids < SEM_USER_BASE
+int ksem_create(int id, int initial_value);
+
+int ksem_wait(int id);
+
+int ksem_signal(int id);
+
+int ksem_destroy(int id);
 
 #endif  /* __SCHED_H__ */
