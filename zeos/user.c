@@ -74,7 +74,7 @@ void thread_infinit_y(void *arg)
 // crea un altre thread i acaba: el nou ha de quedar a la llista del principal
 void thread_crea_net(void *arg)
 {
-  if (create_thread(thread_infinit_y, pila3 + sizeof(pila3)) < 0) perror();
+  if (create_thread(thread_infinit_y, pila3 + sizeof(pila3), 0) < 0) perror();
   exit_thread();
 }
 
@@ -95,6 +95,15 @@ void thread_fa_exit(void *arg)
   espera(50);
   semSignal(fet);
   exit();
+}
+
+char pila_arg[1024] __attribute__((aligned(16)));
+
+// escriu 42 a l'enter que rep per arg
+void thread_arg(void *arg)
+{
+  *(volatile int *)arg = 42;
+  exit_thread();
 }
 
 // es bloqueja a read mentre el thread principal segueix treballant
@@ -501,12 +510,19 @@ else
 
 static char pila[1024] __attribute__((aligned(16)));
 
+//============================================proba pas d'arguments a create_thread========================================
+volatile int x = 0;
+if (create_thread(thread_arg, pila_arg + sizeof(pila_arg), (void *)&x) < 0) perror();
+while (x == 0); // el thread s'executa quan s'acaba el quantum del principal
+if (x == 42) print("\nOK: el thread rep l'argument\n");
+else print("\nERROR: el thread no rep l'argument\n");
+
 //============================================proba semafors========================================
 
 mutex = semCreate(1);
 fi = semCreate(0);
-create_thread(thread_suma, pila + sizeof(pila));
-create_thread(thread_suma, pila2 + sizeof(pila2));
+create_thread(thread_suma, pila + sizeof(pila), 0);
+create_thread(thread_suma, pila2 + sizeof(pila2), 0);
 semWait(fi); // el principal es bloqueja fins que acaben els dos
 semWait(fi);
 if (comptador == 200) print("\nOK: semafors\n");
@@ -547,8 +563,8 @@ for (r = 0; r < 100; ++r)
   if (f2 < 0) break;
   if (f2 == 0)
   {
-    if (create_thread(thread_acaba, pila2 + sizeof(pila2)) < 0) perror();
-    if (create_thread(thread_acaba, pila3 + sizeof(pila3)) < 0) perror();
+    if (create_thread(thread_acaba, pila2 + sizeof(pila2), 0) < 0) perror();
+    if (create_thread(thread_acaba, pila3 + sizeof(pila3), 0) < 0) perror();
     semSignal(go);
     semSignal(go);
     exit_thread(); // l'ultim germa en sortir acaba el proces
@@ -563,8 +579,8 @@ else print("ERROR: exit_thread del lider perd frames\n");
 //============================================proba exit d'un germa despres del relleu========================================
 if (fork() == 0)
 {
-  if (create_thread(thread_acaba, pila2 + sizeof(pila2)) < 0) perror(); // es queda bloquejat a go i sera el nou lider
-  if (create_thread(thread_fa_exit, pila3 + sizeof(pila3)) < 0) perror();
+  if (create_thread(thread_acaba, pila2 + sizeof(pila2), 0) < 0) perror(); // es queda bloquejat a go i sera el nou lider
+  if (create_thread(thread_fa_exit, pila3 + sizeof(pila3), 0) < 0) perror();
   exit_thread();
 }
 semWait(fet);
@@ -578,7 +594,7 @@ semDestroy(fet);
 //============================================proba thread comparteix memoria amb el proces========================================
 /*
 compartida = 0;
-if (create_thread(thread_escriu, pila + sizeof(pila)) < 0) perror();
+if (create_thread(thread_escriu, pila + sizeof(pila), 0) < 0) perror();
 while (compartida == 0); // el thread s'executa quan s'acaba el quantum del principal
 
 if (pid_thread != getpid()) print("\nOK: el thread modifica la memoria del proces i te PID propi\n");
@@ -590,7 +606,7 @@ else print("\nERROR: el thread te el mateix PID que el proces\n");
 /*
 compartida = 0;
 int creats = 0;
-while (creats < 1500 && create_thread(thread_escriu, pila + sizeof(pila)) >= 0)
+while (creats < 1500 && create_thread(thread_escriu, pila + sizeof(pila), 0) >= 0)
 {
   ++creats;
   while (compartida != creats); // el thread nomes deixa la CPU quan fa exit_thread
@@ -609,7 +625,7 @@ else
 int f = fork();
 if (f == 0)
 {
-  if (create_thread(thread_infinit, pila2 + sizeof(pila2)) < 0) perror();
+  if (create_thread(thread_infinit, pila2 + sizeof(pila2), 0) < 0) perror();
   espera(100);
   exit(); // el thread infinit ha de morir amb el proces
 }
@@ -621,7 +637,7 @@ espera(300);
 f = fork();
 if (f == 0)
 {
-  if (create_thread(thread_crea_net, pila2 + sizeof(pila2)) < 0) perror();
+  if (create_thread(thread_crea_net, pila2 + sizeof(pila2), 0) < 0) perror();
   espera(100);
   exit(); // C (fill de B, que ja ha fet exit_thread) ha de morir amb el proces
 }
@@ -631,7 +647,7 @@ espera(300);
 
 //============================================proba read en un thread mentre el proces treballa========================================
 compartida = 0;
-if (create_thread(thread_read, pila + sizeof(pila)) < 0) perror();
+if (create_thread(thread_read, pila + sizeof(pila), 0) < 0) perror();
 print("el principal treballa mentre el thread espera 3 tecles: ");
 while (compartida != 99)
 {

@@ -414,7 +414,7 @@ int sys_free(void *st)
 */
 int sys_create_thread(void* st)
 {
-  unsigned int args[2];
+  unsigned int args[3]; //function, stack, arg
 
   if (!access_ok(VERIFY_READ, st, sizeof(args))) return -EFAULT;
   if (copy_from_user(st, args, sizeof(args)) < 0) return -EFAULT;
@@ -440,7 +440,7 @@ int sys_create_thread(void* st)
   //pila d'usuari: [esp] = @ret falsa, [esp+4] = arg
   unsigned int zero = 0;
   copy_to_user(&zero, stack_ptr - 2, sizeof(zero)); //2 elements = 8 bytes
-  copy_to_user(&zero, stack_ptr - 1, sizeof(zero)); //1 element = 4 bytes
+  copy_to_user(&args[2], stack_ptr - 1, sizeof(args[2])); //1 element = 4 bytes
 
   //context d'usuari que restaurara l'iret
   thread_union->stack[KERNEL_STACK_SIZE - 2] = (unsigned long)(stack_ptr - 2); //esp

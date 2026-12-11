@@ -22,7 +22,7 @@ int write (int fd, char * buffer, int size);
 int read(char* b, int maxchars);
 char *malloc(int num_bytes);
 int free(char *regio);
-int create_thread(void (*function)(void *), void *stack);
+int create_thread(void (*function)(void *), void *stack, void *arg);
 void exit_thread(void);
 int semCreate(int initial_value);
 int semWait(int semid);
