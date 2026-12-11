@@ -141,6 +141,8 @@ void init_sched()
         sems[i].used = 0;
         INIT_LIST_HEAD(&sems[i].blocked);
     }
+
+    ksem_create(5, 0); // semafor de sistema de prova: l'usuari no l'ha de poder fer servir
 }
 
 int assign_PID(void)

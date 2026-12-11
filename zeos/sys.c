@@ -171,9 +171,22 @@ int sys_fork()
   INIT_LIST_HEAD(&(child_pcb->threads)); //inicialitzem la llista de threads del fill
 
   child_pcb->parent = NULL; //el fill es el seu propi pare, nomes te un thread
-
   update_process_state_rr(child_pcb, &ready_queue);
   return child_pcb->PID; //retornem el PID del fill
+}
+
+// allibera el PCB d'un thread que no es el current
+static void free_thread(struct task_struct *t)
+{
+  if (t->state == ST_BLOCKED) sem_forget(t); // si era a la cua d'un semafor, li tornem la unitat que havia restat
+  list_del(&t->list);
+  free_frame((unsigned int)t >> 12);
+  if (t == reader)
+  {
+    read_bytes = 0;
+    reader = list_empty(&blocked) ? NULL : list_head_to_task_struct(list_first(&blocked));
+    wake_reader();
+  }
 }
 
 void sys_exit()
@@ -182,20 +195,23 @@ void sys_exit()
   page_table_entry *dir = get_DIR(pcb);
   page_table_entry *UPTAddress = (page_table_entry *)((unsigned int)dir[1].bits.pbase_addr << 12); //TP d'usuari, entrada 1 del dir
 
-  // alliberem els threads del proces
+  // alliberem tots els threads del proces menys el current, que l'alliberem al final
+  struct task_struct *leader = pcb->parent ? pcb->parent : pcb;
   struct list_head *pos, *n;
-  list_for_each_safe(pos, n, &pcb->threads)
+  list_for_each_safe(pos, n, &leader->threads)
   {
     struct task_struct *t = list_entry(pos, struct task_struct, threads);
-    if (t->state == ST_BLOCKED) sem_forget(t); // si era a la cua d'un semafor, li tornem la unitat que havia restat
-    list_del(&t->list);
-    free_frame((unsigned int)t >> 12);
-    if (t == reader)
-    {
-      read_bytes = 0;
-      reader = list_empty(&blocked) ? NULL : list_head_to_task_struct(list_first(&blocked));
-      wake_reader();
-    }
+    if (t != pcb) free_thread(t);
+  }
+  if (leader != pcb) free_thread(leader);
+
+  // alliberem els semafors d'usuari creats pel proces, encara que el thread creador ja hagi mort
+  for (int i = 0; i < NR_SEMS; ++i)
+  {
+    if (!sems[i].used || sems[i].id < SEM_USER_BASE || sems[i].dir != dir) continue;
+    // els nostres threads ja no hi son (free_thread), si en queda algun es d'un altre proces: el despertem
+    while (!list_empty(&sems[i].blocked)) unblock(list_head_to_task_struct(list_first(&sems[i].blocked)));
+    sems[i].used = 0;
   }
 
   //alliberem dades+pila d'usuari, el codi es compartit i no s'allibera
@@ -454,24 +470,44 @@ void sys_exit_thread(void)
 {
   struct task_struct *pcb = current();
 
-  // es el lider, allibera tots els threads del proces i el proces
-  if (pcb->parent == NULL)
+  if (pcb->parent == NULL) // es el lider
   {
-    sys_exit();
-    return;
-  }
+    // si es l'ultim thread del proces, acaba el proces sencer
+    if (list_empty(&pcb->threads))
+    {
+      sys_exit();
+      return;
+    }
 
-  list_del(&pcb->threads); //eliminem el thread de la llista de threads del lider
+    // passem el lideratge al primer thread de la llista
+    struct task_struct *nou = list_entry(list_first(&pcb->threads), struct task_struct, threads);
+    list_del(&pcb->threads); //sense el node del vell lider, el node del nou fa de cap de la llista
+    nou->parent = NULL;
+
+    struct list_head *pos;
+    list_for_each(pos, &nou->threads)
+    {
+      list_entry(pos, struct task_struct, threads)->parent = nou;
+    }
+  }
+  else list_del(&pcb->threads); //eliminem el thread de la llista de threads del lider
+
   free_frame((unsigned int)pcb >> 12); //alliberem el frame del PCB del thread
   sched_next_rr();
 }
 
+// busca a la taula el semafor amb aquest id, sigui de sistema o d'usuari
+static struct sem_t *find_sem(int id)
+{
+  for (int i = 0; i < NR_SEMS; ++i) if (sems[i].used && sems[i].id == id) return &sems[i];
+  return NULL;
+}
+
+// semafor d'usuari els ids < SEM_USER_BASE son de sistema i l'usuari no els pot tocar
 static struct sem_t *get_sem(int semid)
 {
-  if (semid < SEM_USER_BASE || semid >= SEM_USER_BASE + NR_SEMS) return NULL; // fora del rang d'usuari
-  struct sem_t *s = &sems[semid - SEM_USER_BASE];
-  if (!s->used) return NULL; // no existeix
-  return s;
+  if (semid < SEM_USER_BASE) return NULL;
+  return find_sem(semid);
 }
 
 // inicialitzem els camps owner, used, la llista blocked, el count i retornem el primer id lliure de la nostra taula de semafors
@@ -489,8 +525,10 @@ int sys_semCreate(void *st)
     {
       sem_init(&sems[i], initial_value);
       sems[i].owner = current()->PID;
+      sems[i].dir = get_DIR(current());
       sems[i].used = 1;
-      return SEM_USER_BASE + i;
+      sems[i].id = SEM_USER_BASE + i;
+      return sems[i].id;
     }
   }
   return -EAGAIN; // taula plena
@@ -531,6 +569,59 @@ int sys_semDestroy(void *st)
   struct sem_t *s = get_sem(semid);
   if (s == NULL) return -EINVAL;
   if (s->owner != current()->PID) return -EPERM; // nomes el thread creador el pot destruir
+  if (!list_empty(&s->blocked)) return -EBUSY; // no el destruim amb threads bloquejats
+
+  s->used = 0;
+  return 0;
+}
+
+// crea un semafor de sistema amb l'id que tria el kernel
+int ksem_create(int id, int initial_value)
+{
+  if (id < 0 || id >= SEM_USER_BASE) return -EINVAL; // els ids >= SEM_USER_BASE son d'usuari
+  if (initial_value < 0) return -EINVAL;
+  if (find_sem(id) != NULL) return -EEXIST; // id ja ocupat
+
+  for (int i = 0; i < NR_SEMS; ++i)
+  {
+    if (!sems[i].used)
+    {
+      sem_init(&sems[i], initial_value);
+      sems[i].owner = -1; // no es de cap thread
+      sems[i].used = 1;
+      sems[i].id = id;
+      return 0;
+    }
+  }
+  return -EAGAIN; // taula plena
+}
+
+// no es pot cridar des d'una interrupcio: bloquejaria el current, que no te res a veure
+int ksem_wait(int id)
+{
+  if (id >= SEM_USER_BASE) return -EINVAL;
+  struct sem_t *s = find_sem(id);
+  if (s == NULL) return -EINVAL;
+
+  sem_wait(s);
+  return 0;
+}
+
+int ksem_signal(int id)
+{
+  if (id >= SEM_USER_BASE) return -EINVAL;
+  struct sem_t *s = find_sem(id);
+  if (s == NULL) return -EINVAL;
+
+  sem_post(s);
+  return 0;
+}
+
+int ksem_destroy(int id)
+{
+  if (id >= SEM_USER_BASE) return -EINVAL;
+  struct sem_t *s = find_sem(id);
+  if (s == NULL) return -EINVAL;
   if (!list_empty(&s->blocked)) return -EBUSY; // no el destruim amb threads bloquejats
 
   s->used = 0;

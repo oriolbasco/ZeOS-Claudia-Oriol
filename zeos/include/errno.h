@@ -9,5 +9,6 @@
 #define EAGAIN 11
 #define EPERM   1
 #define EBUSY  16
+#define EEXIST 17
 
 #endif

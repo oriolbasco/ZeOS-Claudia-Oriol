@@ -59,6 +59,44 @@ void thread_infinit(void *arg)
   }
 }
 
+char pila3[1024] __attribute__((aligned(16)));
+
+// no acaba mai, igual que thread_infinit pero escriu Y
+void thread_infinit_y(void *arg)
+{
+  while (1)
+  {
+    print("Y");
+    espera(10);
+  }
+}
+
+// crea un altre thread i acaba: el nou ha de quedar a la llista del principal
+void thread_crea_net(void *arg)
+{
+  if (create_thread(thread_infinit_y, pila3 + sizeof(pila3)) < 0) perror();
+  exit_thread();
+}
+
+//------------------------------------------ proves de relleu del lider ------------------------------------------
+volatile int go, fet;
+
+// espera que el lider surti i acaba amb exit_thread
+void thread_acaba(void *arg)
+{
+  semWait(go);
+  semSignal(fet);
+  exit_thread();
+}
+
+// fa exit quan el lider ja ha passat el relleu
+void thread_fa_exit(void *arg)
+{
+  espera(50);
+  semSignal(fet);
+  exit();
+}
+
 // es bloqueja a read mentre el thread principal segueix treballant
 void thread_read(void *arg)
 {
@@ -474,6 +512,69 @@ semWait(fi);
 if (comptador == 200) print("\nOK: semafors\n");
 else print("\nERROR: semafors\n");
 
+//============================================proba semafor de sistema (id 5, creat pel kernel)========================================
+// si semWait(5) funciones, el principal es quedaria bloquejat per sempre (count = 0)
+if (semWait(5) < 0 && semSignal(5) < 0 && semDestroy(5) < 0) print("OK: l'usuari no pot tocar el semafor de sistema 5\n");
+else print("ERROR: l'usuari ha pogut fer servir el semafor de sistema 5\n");
+
+//============================================proba exit allibera els semafors del proces========================================
+// 40 fills creen un semafor cadascun i fan exit sense semDestroy: si exit no l'alliberes, la taula (32) s'ompliria
+int avis = semCreate(0); // el fill avisa el pare abans de fer exit
+for (int k = 0; k < 40; ++k)
+{
+  if (fork() == 0)
+  {
+    if (semCreate(0) < 0) print("ERROR: taula de semafors plena, exit no allibera els semafors\n");
+    semSignal(avis);
+    exit();
+  }
+  semWait(avis);
+}
+int ultim = semCreate(0);
+if (ultim >= 0) print("OK: exit allibera els semafors del proces\n");
+else print("ERROR: exit no allibera els semafors del proces\n");
+semDestroy(ultim);
+semDestroy(avis);
+
+//============================================proba exit_thread del lider passa el relleu========================================
+// si el relleu mates els germans el pare es penjaria, si perdes frames fork fallaria abans de 100
+go = semCreate(0);
+fet = semCreate(0);
+int r;
+for (r = 0; r < 100; ++r)
+{
+  int f2 = fork();
+  if (f2 < 0) break;
+  if (f2 == 0)
+  {
+    if (create_thread(thread_acaba, pila2 + sizeof(pila2)) < 0) perror();
+    if (create_thread(thread_acaba, pila3 + sizeof(pila3)) < 0) perror();
+    semSignal(go);
+    semSignal(go);
+    exit_thread(); // l'ultim germa en sortir acaba el proces
+  }
+  semWait(fet);
+  semWait(fet);
+  espera(5);
+}
+if (r == 100) print("OK: exit_thread del lider passa el relleu\n");
+else print("ERROR: exit_thread del lider perd frames\n");
+
+//============================================proba exit d'un germa despres del relleu========================================
+if (fork() == 0)
+{
+  if (create_thread(thread_acaba, pila2 + sizeof(pila2)) < 0) perror(); // es queda bloquejat a go i sera el nou lider
+  if (create_thread(thread_fa_exit, pila3 + sizeof(pila3)) < 0) perror();
+  exit_thread();
+}
+semWait(fet);
+espera(20);
+semSignal(go); // si l'exit ha matat el nou lider ningu consumeix el signal i el semWait no es bloqueja
+semWait(go);
+print("OK: l'exit d'un germa mata el nou lider\n");
+semDestroy(go);
+semDestroy(fet);
+
 //============================================proba thread comparteix memoria amb el proces========================================
 /*
 compartida = 0;
@@ -514,6 +615,18 @@ if (f == 0)
 }
 espera(300);
 print("\nSi a partir d'aqui no surten mes X, exit ha matat el thread\n");
+espera(300);
+
+//============================================proba exit mata el net (principal -> B -> C)========================================
+f = fork();
+if (f == 0)
+{
+  if (create_thread(thread_crea_net, pila2 + sizeof(pila2)) < 0) perror();
+  espera(100);
+  exit(); // C (fill de B, que ja ha fet exit_thread) ha de morir amb el proces
+}
+espera(300);
+print("\nSi a partir d'aqui no surten mes Y, exit ha matat el net\n");
 espera(300);
 
 //============================================proba read en un thread mentre el proces treballa========================================
