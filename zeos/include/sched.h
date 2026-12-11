@@ -30,6 +30,8 @@ struct task_struct {
   struct list_head threads;	/* llista de threads del proces */
   unsigned int kernel_esp;
   enum state_t state;
+
+  struct task_struct *parent;
 };
 
 #define NR_SEMS 32 //mida de la taula de semafors

@@ -68,6 +68,7 @@ void init_idle (void)
 
     INIT_LIST_HEAD(&idle_pcb->threads); // inicialitzem la llista de threads del proces idle
     idle_task = idle_pcb;
+    idle_pcb->parent = NULL; // el proces idle no te pare, nomes te un thread
 }
 
 /*primer proces quan fem boot*/
@@ -113,6 +114,7 @@ void init_task1(void)
     init_task = task1;
 
     tss.esp0 = (unsigned long) &(task1_union->stack[KERNEL_STACK_SIZE]); // guardem el top de la pila de sistema d'init per les entrades des d'usuari
+    task1->parent = NULL;
 }
 
 void inner_task_switch(union task_union* new)
@@ -258,7 +260,7 @@ void sem_wait(struct sem_t *s)
 void sem_post(struct sem_t *s)
 {
     s->count++;
-    if (s->count <= 0) unblock(list_head_to_task_struct(list_first(&s->blocked)));
+    if (s->count <= 0) unblock(list_head_to_task_struct(list_first(&s->blocked))); //vol dir que altres procesos volen consumir el recurs
 }
 
 /*

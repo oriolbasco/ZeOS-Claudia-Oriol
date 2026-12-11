@@ -170,6 +170,8 @@ int sys_fork()
   INIT_LIST_HEAD(&(child_pcb->list)); //inicialitzem la llista del fill
   INIT_LIST_HEAD(&(child_pcb->threads)); //inicialitzem la llista de threads del fill
 
+  child_pcb->parent = NULL; //el fill es el seu propi pare, nomes te un thread
+
   update_process_state_rr(child_pcb, &ready_queue);
   return child_pcb->PID; //retornem el PID del fill
 }
@@ -436,7 +438,13 @@ int sys_create_thread(void* st)
   thread_pcb->state = ST_READY;
 
   INIT_LIST_HEAD(&(thread_pcb->list));
-  list_add_tail(&thread_pcb->threads, &parent_pcb->threads);
+
+  struct task_struct *leader = parent_pcb->parent;
+
+  if (leader == NULL) leader = parent_pcb; //lider es ell, ell es el primer thread del proces
+
+  thread_pcb->parent = leader;
+  list_add_tail(&thread_pcb->threads, &leader->threads);
 
   update_process_state_rr(thread_pcb, &ready_queue);
   return thread_pcb->PID;
@@ -446,10 +454,15 @@ void sys_exit_thread(void)
 {
   struct task_struct *pcb = current();
 
-  if (list_empty(&pcb->threads)) sys_exit(); // si ultim thread allibera el proces sencer, no torna
-  list_del(&pcb->threads);
-  free_frame((unsigned int)pcb >> 12);
+  // es el lider, allibera tots els threads del proces i el proces
+  if (pcb->parent == NULL)
+  {
+    sys_exit();
+    return;
+  }
 
+  list_del(&pcb->threads); //eliminem el thread de la llista de threads del lider
+  free_frame((unsigned int)pcb >> 12); //alliberem el frame del PCB del thread
   sched_next_rr();
 }
 
@@ -492,7 +505,7 @@ int sys_semWait(void *st)
   struct sem_t *s = get_sem(semid);
   if (s == NULL) return -EINVAL;
 
-  sem_wait(s);
+  sem_wait(s); //consumim un recurs del semafor, si no hi ha recursos disponibles el thread es bloqueja
   return 0;
 }
 
@@ -505,7 +518,7 @@ int sys_semSignal(void *st)
   struct sem_t *s = get_sem(semid);
   if (s == NULL) return -EINVAL;
 
-  sem_post(s);
+  sem_post(s); //alliberem un recurs del semafor
   return 0;
 }
 

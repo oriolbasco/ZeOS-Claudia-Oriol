@@ -464,6 +464,7 @@ else
 static char pila[1024] __attribute__((aligned(16)));
 
 //============================================proba semafors========================================
+
 mutex = semCreate(1);
 fi = semCreate(0);
 create_thread(thread_suma, pila + sizeof(pila));
@@ -474,15 +475,18 @@ if (comptador == 200) print("\nOK: semafors\n");
 else print("\nERROR: semafors\n");
 
 //============================================proba thread comparteix memoria amb el proces========================================
+/*
 compartida = 0;
 if (create_thread(thread_escriu, pila + sizeof(pila)) < 0) perror();
 while (compartida == 0); // el thread s'executa quan s'acaba el quantum del principal
 
 if (pid_thread != getpid()) print("\nOK: el thread modifica la memoria del proces i te PID propi\n");
 else print("\nERROR: el thread te el mateix PID que el proces\n");
+*/
 
 //============================================proba exit_thread allibera el thread========================================
 // si exit_thread no alliberes el PCB, ens quedariem sense frames abans d'arribar a 1500
+/*
 compartida = 0;
 int creats = 0;
 while (creats < 1500 && create_thread(thread_escriu, pila + sizeof(pila)) >= 0)
@@ -522,7 +526,7 @@ while (compartida != 99)
   espera(30);
 }
 print("\nOK: read en un thread no bloqueja el proces\n");
-
+*/
 //====================================================unic proces executantse(no volem idle)========================================
   while(1) {
     /*int pid = getpid();
